@@ -222,6 +222,14 @@ func resolveModel(requested string) (string, bool) {
 			return target, true
 		}
 	}
+	// OpenAI ids land on the same target, for the same reason: Chatwoot's agent-assist
+	// features send gpt-* and o*-* ids that no provider here serves, and a 400 on the
+	// first call makes the feature look broken. Embedding/audio ids are not matched.
+	if isOpenAIModelID(requested) {
+		if target := openAIAliasTarget(); target != "" {
+			return target, true
+		}
+	}
 	for _, p := range provs {
 		for canonical, route := range p.Models {
 			if route.ID == requested {
