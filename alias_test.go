@@ -19,6 +19,8 @@ func TestIsOpenAIModelID(t *testing.T) {
 		"", "text-embedding-3-small", "text-embedding-ada-002", "whisper-1", "tts-1",
 		"dall-e-3", "gptx-1", "claude-sonnet-4-5", "deepseek-v4.1-flash", "gemma4", "o2",
 		"gpt4",
+		// Image generation, not chat: /v1/images/generations is not even a route here.
+		"gpt-image-1", "gpt-image.1", "gpt-image_1",
 	}
 	for _, id := range yes {
 		if !isOpenAIModelID(id) {

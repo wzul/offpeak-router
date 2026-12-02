@@ -61,6 +61,17 @@ func isOpenAIModelID(requested string) bool {
 	if id == "" {
 		return false
 	}
+	// Image *generation* ids start with "gpt-" too, and they are not chat models: they
+	// belong to /v1/images/generations, which this router does not expose at all. Aliasing
+	// one would replace an honest 404 with a chat answer the caller cannot use.
+	// Image *input* is a different matter and needs no exception: deepseek-v4.1-flash
+	// carries the verified `vision` capability, so an image_url inside a chat message
+	// works once the id is aliased.
+	for _, deny := range []string{"gpt-image-", "gpt-image.", "gpt-image_"} {
+		if strings.HasPrefix(id, deny) {
+			return false
+		}
+	}
 	switch id {
 	case "gpt", "chatgpt", "o1", "o3", "o4":
 		return true
