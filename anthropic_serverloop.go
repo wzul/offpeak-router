@@ -116,7 +116,7 @@ func serveAnthropicServerTools(w http.ResponseWriter, r *http.Request, name stri
 			st.usage.PromptTokensDetails.CachedTokens += roundUsage.PromptTokensDetails.CachedTokens
 			st.usage.PromptCacheHitTokens += roundUsage.PromptCacheHitTokens
 		}
-		record(name, model, roundUsage, now)
+		recordFor(labelFromRequest(r), name, model, roundUsage, now)
 
 		// Split the model's tool calls: the ones we execute, and the ones the client does.
 		serverCalls, clientCalls := partitionToolCalls(calls)

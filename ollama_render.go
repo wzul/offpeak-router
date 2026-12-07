@@ -110,12 +110,16 @@ func renderOllama(w http.ResponseWriter, r *http.Request, name string, p *Provid
 	w.Header().Set("X-Router-Model", model)
 
 	if !stream {
-		return renderOllamaOnce(w, resp.Body, name, model, clientModel, kind, now)
+		return renderOllamaOnce(w, resp.Body, name, model, clientModel, kind,
+			labelFromRequest(r), now)
 	}
-	return renderOllamaStream(w, resp.Body, name, model, clientModel, kind, now)
+	return renderOllamaStream(w, resp.Body, name, model, clientModel, kind,
+		labelFromRequest(r), now)
 }
 
-func renderOllamaOnce(w http.ResponseWriter, body io.Reader, name, model, clientModel, kind string,
+// label is the key that caused the call, so the tokens land on that key instead
+// of the "anonymous" bucket the render path used to fall into.
+func renderOllamaOnce(w http.ResponseWriter, body io.Reader, name, model, clientModel, kind, label string,
 	now time.Time) error {
 
 	raw, err := io.ReadAll(body)
@@ -136,7 +140,7 @@ func renderOllamaOnce(w http.ResponseWriter, body io.Reader, name, model, client
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return fmt.Errorf("decode upstream: %w", err)
 	}
-	cost := record(name, model, env.Usage, now)
+	cost := recordFor(label, name, model, env.Usage, now)
 
 	out := ollamaEnvelope(clientModel)
 	if len(env.Choices) > 0 {
@@ -172,7 +176,7 @@ func renderOllamaOnce(w http.ResponseWriter, body io.Reader, name, model, client
 	return nil
 }
 
-func renderOllamaStream(w http.ResponseWriter, body io.Reader, name, model, clientModel, kind string,
+func renderOllamaStream(w http.ResponseWriter, body io.Reader, name, model, clientModel, kind, label string,
 	now time.Time) error {
 
 	w.Header().Set("Content-Type", "application/x-ndjson")
@@ -239,7 +243,7 @@ func renderOllamaStream(w http.ResponseWriter, body io.Reader, name, model, clie
 		}
 	}
 
-	cost := record(name, model, captured, now)
+	cost := recordFor(label, name, model, captured, now)
 	final := ollamaEnvelope(clientModel)
 	if kind == "generate" {
 		final["response"] = ""

@@ -320,6 +320,12 @@ export ROUTER_KEYS="opencode:$(openssl rand -hex 32),fleet:$(openssl rand -hex 3
 `ROUTER_KEY_LABEL` (default `default`), so an existing deployment needs no
 client change to gain accounting.
 
+Every dialect files under the calling key: `/v1/chat/completions`, `/v1/messages`
+(Anthropic shape, `x-api-key` included) and the Ollama routes `/api/chat` and
+`/api/generate`. Until 1.19.3 the Anthropic and Ollama render paths recorded
+without a label, so their real traffic appeared in `/v1/usage` as `anonymous` —
+a code-path bucket, not a fourth key.
+
 Token counts are kept per key per UTC day in `ROUTER_USAGE_DB` (default
 `usage.json` beside the ledger). Days older than `ROUTER_USAGE_RETENTION_DAYS`
 (default **60** — two months) are deleted on write, so the file does not grow

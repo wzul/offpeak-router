@@ -478,9 +478,9 @@ func serveAnthropic(w http.ResponseWriter, r *http.Request, name string, p *Prov
 	w.Header().Set("X-Router-Model", model)
 
 	if !stream {
-		return renderAnthropicOnce(w, resp.Body, name, model, clientModel, now)
+		return renderAnthropicOnce(w, resp.Body, name, model, clientModel, labelFromRequest(r), now)
 	}
-	return renderAnthropicStream(w, resp.Body, name, model, clientModel, now)
+	return renderAnthropicStream(w, resp.Body, name, model, clientModel, labelFromRequest(r), now)
 }
 
 type upstreamToolCall struct {
@@ -505,7 +505,9 @@ type upstreamChat struct {
 	Usage *usageBlock `json:"usage"`
 }
 
-func renderAnthropicOnce(w http.ResponseWriter, body io.Reader, name, model, clientModel string,
+// label is the key that caused the call: the render paths have no request of
+// their own, and a bare record() would file the tokens under "anonymous".
+func renderAnthropicOnce(w http.ResponseWriter, body io.Reader, name, model, clientModel, label string,
 	now time.Time) error {
 
 	raw, err := io.ReadAll(body)
@@ -516,7 +518,7 @@ func renderAnthropicOnce(w http.ResponseWriter, body io.Reader, name, model, cli
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return fmt.Errorf("decode upstream: %w", err)
 	}
-	cost := record(name, model, env.Usage, now)
+	cost := recordFor(label, name, model, env.Usage, now)
 
 	out := map[string]any{
 		"id":            newMessageID(),
@@ -586,7 +588,7 @@ func anthropicSSE(w io.Writer, flusher http.Flusher, event string, payload any) 
 	return nil
 }
 
-func renderAnthropicStream(w http.ResponseWriter, body io.Reader, name, model, clientModel string,
+func renderAnthropicStream(w http.ResponseWriter, body io.Reader, name, model, clientModel, label string,
 	now time.Time) error {
 
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -764,7 +766,7 @@ func renderAnthropicStream(w http.ResponseWriter, body io.Reader, name, model, c
 	})
 	_ = anthropicSSE(w, flusher, "message_stop", map[string]any{"type": "message_stop"})
 
-	cost := record(name, model, captured, now)
+	cost := recordFor(label, name, model, captured, now)
 	log.Printf("anthropic/messages model=%s provider=%s usd=%.6f", model, name, cost)
 	return nil
 }
@@ -845,7 +847,7 @@ func handleCountTokens(w http.ResponseWriter, r *http.Request) {
 			attempts = append(attempts, map[string]string{"provider": name, "error": "no usage in reply"})
 			continue
 		}
-		record(name, model, env.Usage, now)
+		recordFor(labelFromRequest(r), name, model, env.Usage, now)
 		w.Header().Set("X-Router-Provider", name)
 		writeJSON(w, 200, map[string]any{"input_tokens": env.Usage.PromptTokens})
 		return
