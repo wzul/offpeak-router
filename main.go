@@ -21,7 +21,7 @@ import (
 )
 
 // Version is reported in the User-Agent and should match the release tag.
-const Version = "1.19.4"
+const Version = "1.19.5"
 
 // DefaultUserAgent lives in headers.go: it carries the client identity the
 // upstream expects, because naming this router in the User-Agent is a signpost
@@ -139,11 +139,14 @@ func defaultProviders() map[string]*Provider {
 		"ollama": {
 			Base: "https://ollama.com/v1",
 			Models: map[string]ModelRoute{
-				// Unpinned on purpose: ollama.com publishes revision tags
-				// (deepseek-v4.1-flash:1017, :1214, …) and the bare id follows
-				// the library's `latest`, so a new revision is picked up without
-				// a release here. Pin only to freeze a snapshot for comparison.
-				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash"},
+				// Pinned to the newest snapshot ollama.com serves, deliberately.
+				// Snapshots are separate model ids here, not tags of one model:
+				// the bare id is the 2026-09-10 build (/v1/models created
+				// 1789009200) while :1017 is the 2026-10-17 one, so dropping the
+				// suffix silently serves the older build. Bump this when ollama
+				// publishes a newer snapshot; a catalog-driven resolver would do
+				// it without a release, which is not built yet.
+				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash:1017"},
 				// opencode's go provider answers "Model is unavailable" for gemma4,
 				// so only ollama carries it. Same canonical name, provider-specific id.
 				"gemma4": {ID: "gemma4:31b"},
@@ -164,7 +167,7 @@ func defaultProviders() map[string]*Provider {
 		"ollama-lenjan": {
 			Base: "https://ollama.com/v1",
 			Models: map[string]ModelRoute{
-				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash"},
+				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash:1017"},
 				"gemma4":              {ID: "gemma4:31b"},
 				// clef rides the same subscription: the /v1/systemone decision route, with
 				// its own rate card, so a pinned request there is still billed correctly.
@@ -181,10 +184,13 @@ func defaultProviders() map[string]*Provider {
 		"nous": {
 			Base: "https://inference-api.nousresearch.com/v1",
 			Models: map[string]ModelRoute{
-				// Nous publishes dated snapshots (…-1017, …-1214) beside an
-				// unpinned id; the unpinned one follows the newest snapshot,
-				// which is what this fallback wants.
-				"deepseek-v4.1-flash": {ID: "deepseek/deepseek-v4.1-flash"},
+				// Same shape as ollama: the dated ids are the snapshots, and the
+				// bare deepseek/deepseek-v4.1-flash is the older base build
+				// (created 1789019014, 2026-09-10). Nous has a newer -1214
+				// snapshot; it is not used because this fallback cannot mint a
+				// token right now (refresh token rejected), so the swap would be
+				// untestable — change it together with a working re-auth.
+				"deepseek-v4.1-flash": {ID: "deepseek/deepseek-v4.1-flash-1017"},
 			},
 			// Nous issues a one-hour access token, not an API key: a copy in the
 			// environment is dead within the hour, which is why this fallback sat

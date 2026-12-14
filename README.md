@@ -134,12 +134,13 @@ a cheap chat model and an expensive one:
 `id` defaults to the canonical name and `rates` to the provider's block, so the
 short form `{"model": "x"}` still works for a one-model provider.
 
-Leave a revision suffix off unless you deliberately want to freeze a snapshot.
-Providers publish them beside an unpinned id — ollama.com has
-`deepseek-v4.1-flash:1017` and `:1214` under `deepseek-v4.1-flash`, Nous has
-`deepseek/deepseek-v4.1-flash-1017` and `-1214` under
-`deepseek/deepseek-v4.1-flash` — and only the unpinned id follows the newest
-revision without a change here.
+Snapshots are separate model ids, so `id` has to name the one you want. On
+ollama.com the bare `deepseek-v4.1-flash` is the 2026-09-10 build and
+`deepseek-v4.1-flash:1017` is the 2026-10-17 one; on Nous the bare
+`deepseek/deepseek-v4.1-flash` is likewise the older base build, with
+`-1017` and `-1214` as the dated snapshots. Dropping the suffix is therefore a
+downgrade, not an update — check `created` in the provider's `/v1/models` before
+changing one, and bump the id when a newer snapshot appears.
 
 ### Check the decision without spending anything
 

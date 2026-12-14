@@ -15,7 +15,7 @@
     },
     "backup": {
       "base_url": "https://ollama.com/v1",
-      "model": "deepseek-v4.1-flash",
+      "model": "deepseek-v4.1-flash:1017",
       "api_key_env": "OLLAMA_API_KEY",
       "monthly_allowance_usd": 60,
       "rates": { "in": 0.15, "cache": 0.003, "out": 0.60, "peak_mult": 2.0 },
@@ -23,7 +23,7 @@
     },
     "metered": {
       "base_url": "https://inference-api.nousresearch.com/v1",
-      "model": "deepseek/deepseek-v4.1-flash",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
       "api_key_env": "NOUS_API_KEY",
       "rates": { "in": 0.02, "cache": 0.015, "out": 1.00, "peak_mult": 1.0 }
     }
