@@ -125,7 +125,7 @@ a cheap chat model and an expensive one:
 
 ```json
 "models": {
-  "deepseek-v4.1-flash": {"id": "deepseek-v4.1-flash:1017"},
+  "gemma4": {"id": "gemma4:31b"},
   "clef": {"id": "clef:27b", "api": "systemone",
            "rates": {"in": 0.24, "cache": 0.24, "out": 0.24, "peak_mult": 1.0}}
 }
@@ -133,6 +133,13 @@ a cheap chat model and an expensive one:
 
 `id` defaults to the canonical name and `rates` to the provider's block, so the
 short form `{"model": "x"}` still works for a one-model provider.
+
+Leave a revision suffix off unless you deliberately want to freeze a snapshot.
+Providers publish them beside an unpinned id — ollama.com has
+`deepseek-v4.1-flash:1017` and `:1214` under `deepseek-v4.1-flash`, Nous has
+`deepseek/deepseek-v4.1-flash-1017` and `-1214` under
+`deepseek/deepseek-v4.1-flash` — and only the unpinned id follows the newest
+revision without a change here.
 
 ### Check the decision without spending anything
 

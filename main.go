@@ -21,7 +21,7 @@ import (
 )
 
 // Version is reported in the User-Agent and should match the release tag.
-const Version = "1.19.3"
+const Version = "1.19.4"
 
 // DefaultUserAgent lives in headers.go: it carries the client identity the
 // upstream expects, because naming this router in the User-Agent is a signpost
@@ -139,7 +139,11 @@ func defaultProviders() map[string]*Provider {
 		"ollama": {
 			Base: "https://ollama.com/v1",
 			Models: map[string]ModelRoute{
-				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash:1017"},
+				// Unpinned on purpose: ollama.com publishes revision tags
+				// (deepseek-v4.1-flash:1017, :1214, …) and the bare id follows
+				// the library's `latest`, so a new revision is picked up without
+				// a release here. Pin only to freeze a snapshot for comparison.
+				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash"},
 				// opencode's go provider answers "Model is unavailable" for gemma4,
 				// so only ollama carries it. Same canonical name, provider-specific id.
 				"gemma4": {ID: "gemma4:31b"},
@@ -160,7 +164,7 @@ func defaultProviders() map[string]*Provider {
 		"ollama-lenjan": {
 			Base: "https://ollama.com/v1",
 			Models: map[string]ModelRoute{
-				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash:1017"},
+				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash"},
 				"gemma4":              {ID: "gemma4:31b"},
 				// clef rides the same subscription: the /v1/systemone decision route, with
 				// its own rate card, so a pinned request there is still billed correctly.
@@ -177,7 +181,10 @@ func defaultProviders() map[string]*Provider {
 		"nous": {
 			Base: "https://inference-api.nousresearch.com/v1",
 			Models: map[string]ModelRoute{
-				"deepseek-v4.1-flash": {ID: "deepseek/deepseek-v4.1-flash-1017"},
+				// Nous publishes dated snapshots (…-1017, …-1214) beside an
+				// unpinned id; the unpinned one follows the newest snapshot,
+				// which is what this fallback wants.
+				"deepseek-v4.1-flash": {ID: "deepseek/deepseek-v4.1-flash"},
 			},
 			// Nous issues a one-hour access token, not an API key: a copy in the
 			// environment is dead within the hour, which is why this fallback sat
