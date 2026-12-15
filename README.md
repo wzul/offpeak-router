@@ -134,13 +134,26 @@ a cheap chat model and an expensive one:
 `id` defaults to the canonical name and `rates` to the provider's block, so the
 short form `{"model": "x"}` still works for a one-model provider.
 
-Snapshots are separate model ids, so `id` has to name the one you want. On
-ollama.com the bare `deepseek-v4.1-flash` is the 2026-09-10 build and
-`deepseek-v4.1-flash:1017` is the 2026-10-17 one; on Nous the bare
-`deepseek/deepseek-v4.1-flash` is likewise the older base build, with
-`-1017` and `-1214` as the dated snapshots. Dropping the suffix is therefore a
-downgrade, not an update — check `created` in the provider's `/v1/models` before
-changing one, and bump the id when a newer snapshot appears.
+Snapshots are separate model ids, so `id` has to name one: on ollama.com the bare
+`deepseek-v4.1-flash` is the 2026-09-10 build and `deepseek-v4.1-flash:1017` is
+the 2026-10-17 one; on Nous the bare `deepseek/deepseek-v4.1-flash` is likewise
+the older base build, with `-1017` and `-1214` as the dated snapshots. Dropping
+the suffix is a downgrade, not an update.
+
+`id` is therefore a **fallback**, not the final word. Every `ROUTER_MODEL_REFRESH`
+(default 6h) the router reads each provider's `/v1/models` and sends the newest
+snapshot of the same model family, comparing `created` and accepting only the
+bare family id or family + `:NNNN` / `-NNNN` — never `:batch`, `:tee` or `:US`,
+which are different products at different prices. A catalog that is down or
+unauthenticated leaves the configured id in charge, and `GET /status` shows what
+was chosen:
+
+```json
+"model_ids": {"ollama": {"model": "deepseek-v4.1-flash",
+                         "id": "deepseek-v4.1-flash:1017",
+                         "created": "2026-10-17",
+                         "resolved_at": "2026-12-15T02:10:00Z"}}
+```
 
 ### Check the decision without spending anything
 
@@ -579,6 +592,7 @@ pricing page and keep it current. An empty list means "never peaks".
 | `ROUTER_ADDR` | `127.0.0.1:8788` | listen address |
 | `ROUTER_DB` | `spend.json` | allowance ledger |
 | `ROUTER_SHADOW` | `0` | `1` = decide only, never call upstream |
+| `ROUTER_MODEL_REFRESH` | `6h` | how often each provider's `/v1/models` is read to follow a newer snapshot id; `off` disables it |
 | `ROUTER_AUTH_TOKEN` | - | when set, every endpoint except `/health` requires a bearer token in the Authorization header |
 | `ROUTER_<NAME>_BASE` / `_MODEL` | — | retarget one provider without a config file |
 | `ROUTER_UA` | the client identity below | override the User-Agent sent upstream, e.g. after a client version bump |

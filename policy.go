@@ -125,6 +125,11 @@ func servesModel(provider, model string) bool {
 // provider (deepseek-v4.1-flash vs deepseek-v4.1-flash:1017), and a client
 // asking for one name must not have to track the others.
 func upstreamModel(provider, canonical string) string {
+	// A catalog lookup wins: it names the newest snapshot the provider actually
+	// serves, which is what the pinned id in the table is only approximating.
+	if id, ok := resolvedID(provider, canonical); ok {
+		return id
+	}
 	p, ok := provs[provider]
 	if !ok {
 		return canonical

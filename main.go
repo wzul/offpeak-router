@@ -21,7 +21,7 @@ import (
 )
 
 // Version is reported in the User-Agent and should match the release tag.
-const Version = "1.19.5"
+const Version = "1.20.0"
 
 // DefaultUserAgent lives in headers.go: it carries the client identity the
 // upstream expects, because naming this router in the User-Agent is a signpost
@@ -591,6 +591,7 @@ func handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"order":         candidateOrder(now, spent, ""),
 		"models":        availableModels(),
 		"default_model": defaultServed(),
+		"model_ids":     resolvedSnapshot(),
 		"shadow":        shadow,
 		"breakers":      breakerSnapshot(),
 		"web": map[string]any{
@@ -1071,6 +1072,26 @@ func main() {
 	probeCtx, stopProber := context.WithCancel(context.Background())
 	defer stopProber()
 	startProber(probeCtx)
+
+	// Snapshot ids move without notice. Ask each provider's catalog which one is
+	// newest, in the background so a slow catalog never delays listening; until
+	// the first answer arrives the table's pinned id serves traffic.
+	refreshEvery := catalogRefreshInterval
+	if v := strings.TrimSpace(os.Getenv("ROUTER_MODEL_REFRESH")); v != "" {
+		if v == "off" || v == "0" {
+			refreshEvery = 0
+		} else if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			refreshEvery = d
+		} else {
+			log.Printf("models: ignoring ROUTER_MODEL_REFRESH=%q (want a duration or off)", v)
+		}
+	}
+	if refreshEvery > 0 {
+		go startCatalogRefresh(probeCtx, refreshEvery)
+		log.Printf("models: refreshing snapshot ids every %s (ROUTER_MODEL_REFRESH=off disables)", refreshEvery)
+	} else {
+		log.Printf("models: snapshot refresh disabled — using the ids in the table")
+	}
 
 	log.Printf("offpeak-router on %s  shadow=%v  providers=%d", cfgListen, shadow, len(provs))
 	srv := &http.Server{
