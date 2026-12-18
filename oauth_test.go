@@ -8,6 +8,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,11 +31,22 @@ func newTestSource(t *testing.T, handler http.HandlerFunc) (*tokenSource, *httpt
 	})
 
 	t.Setenv("NOUS_REFRESH_TOKEN", "refresh-one")
+	// Never let a test touch the real state path: /opt/offpeak-router does not
+	// exist on the agent host, and a test that wrote there would be a surprise.
+	t.Setenv("ROUTER_OAUTH_STATE", filepath.Join(t.TempDir(), "oauth-state.json"))
 	return oauthSourceFor("nous", &OAuthConfig{
 		PortalBase: portal.URL,
 		ClientID:   "hermes-cli",
 		RefreshEnv: "NOUS_REFRESH_TOKEN",
 	}), portal
+}
+
+// dropSource forgets the cached token source, the way a process restart drops the
+// in-memory rotated refresh token.
+func dropSource(name string) {
+	oauthMu.Lock()
+	delete(oauthSources, name)
+	oauthMu.Unlock()
 }
 
 func TestOAuthMintsAndCaches(t *testing.T) {
@@ -140,6 +153,7 @@ func TestOAuthSurfacesPortalError(t *testing.T) {
 
 func TestOAuthMissingRefreshToken(t *testing.T) {
 	t.Setenv("NOUS_REFRESH_TOKEN", "")
+	t.Setenv("ROUTER_OAUTH_STATE", filepath.Join(t.TempDir(), "oauth-state.json"))
 	oauthMu.Lock()
 	delete(oauthSources, "nous")
 	oauthMu.Unlock()
@@ -156,6 +170,7 @@ func TestOAuthMissingRefreshToken(t *testing.T) {
 // The provider table must point nous at the refresh flow, and /health must report
 // presence from the refresh token rather than from a key that no longer exists.
 func TestNousProviderUsesOAuth(t *testing.T) {
+	t.Setenv("ROUTER_OAUTH_STATE", filepath.Join(t.TempDir(), "oauth-state.json"))
 	prev := provs
 	t.Cleanup(func() { provs = prev })
 	provs = defaultProviders()
@@ -178,5 +193,114 @@ func TestNousProviderUsesOAuth(t *testing.T) {
 	oauthMu.Unlock()
 	if providerKeyPresent("nous", p) {
 		t.Error("no refresh token and no cached access token must count as absent")
+	}
+}
+
+// The portal rotates the refresh token on every mint, so the in-memory copy dies
+// with the process. Without persisting it, a restart mints with the seed in the
+// environment and gets invalid_grant — which is how the nous fallback died.
+func TestOAuthPersistsRotatedRefreshAcrossRestart(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "oauth-state.json")
+	t.Setenv("ROUTER_OAUTH_STATE", state)
+	t.Setenv("NOUS_REFRESH_TOKEN", "refresh-seed")
+	dropSource("nous")
+
+	// First run: seed is accepted and rotated.
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("x-nous-refresh-token"); got != "refresh-seed" {
+			http.Error(w, `{"error":"invalid_grant"}`, 400)
+			return
+		}
+		w.Write([]byte(`{"access_token":"a1","refresh_token":"refresh-rotated","expires_in":3600}`))
+	}))
+	defer first.Close()
+
+	ts := oauthSourceFor("nous", &OAuthConfig{
+		PortalBase: first.URL, ClientID: "hermes-cli", RefreshEnv: "NOUS_REFRESH_TOKEN",
+	})
+	if _, err := ts.Token(context.Background()); err != nil {
+		t.Fatalf("first mint: %v", err)
+	}
+
+	if got := loadOAuthRefresh(state, "nous"); got != "refresh-rotated" {
+		t.Fatalf("state file holds %q; want the rotated token", got)
+	}
+	if info, err := os.Stat(state); err != nil {
+		t.Fatalf("state file: %v", err)
+	} else if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("state file mode = %o; want 600", perm)
+	}
+
+	// Restart: the rotation is forgotten in memory, and the old seed is now
+	// rejected. Only the persisted value can mint.
+	dropSource("nous")
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("x-nous-refresh-token"); got != "refresh-rotated" {
+			http.Error(w, `{"error":"invalid_grant","error_description":"This refresh token was already rejected"}`, 400)
+			return
+		}
+		w.Write([]byte(`{"access_token":"a2","refresh_token":"refresh-rotated-2","expires_in":3600}`))
+	}))
+	defer second.Close()
+
+	ts2 := oauthSourceFor("nous", &OAuthConfig{
+		PortalBase: second.URL, ClientID: "hermes-cli", RefreshEnv: "NOUS_REFRESH_TOKEN",
+	})
+	tok, err := ts2.Token(context.Background())
+	if err != nil {
+		t.Fatalf("mint after restart: %v", err)
+	}
+	if tok != "a2" {
+		t.Fatalf("token after restart = %q", tok)
+	}
+	if got := loadOAuthRefresh(state, "nous"); got != "refresh-rotated-2" {
+		t.Fatalf("state file after second rotation = %q", got)
+	}
+}
+
+// If the persisted token is dead but the environment seed still works (for
+// example a state file carried over from another account), the seed is tried and
+// the resulting rotation replaces the stale entry.
+func TestOAuthFallsBackToSeedWhenStateRejected(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "oauth-state.json")
+	if err := saveOAuthRefresh(state, "nous", "stale-state-token"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ROUTER_OAUTH_STATE", state)
+	t.Setenv("NOUS_REFRESH_TOKEN", "refresh-seed")
+	dropSource("nous")
+
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("x-nous-refresh-token"); got != "refresh-seed" {
+			http.Error(w, `{"error":"invalid_grant"}`, 400)
+			return
+		}
+		w.Write([]byte(`{"access_token":"a3","refresh_token":"refresh-from-seed","expires_in":3600}`))
+	}))
+	defer portal.Close()
+
+	ts := oauthSourceFor("nous", &OAuthConfig{
+		PortalBase: portal.URL, ClientID: "hermes-cli", RefreshEnv: "NOUS_REFRESH_TOKEN",
+	})
+	if _, err := ts.Token(context.Background()); err != nil {
+		t.Fatalf("Token: %v", err)
+	}
+	if got := loadOAuthRefresh(state, "nous"); got != "refresh-from-seed" {
+		t.Fatalf("state after fallback = %q; want the seed's rotation", got)
+	}
+}
+
+// Saving one provider must not erase another's entry: the file is shared.
+func TestOAuthStateKeepsOtherProviders(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "oauth-state.json")
+	if err := saveOAuthRefresh(state, "alpha", "tok-a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveOAuthRefresh(state, "beta", "tok-b"); err != nil {
+		t.Fatal(err)
+	}
+	if loadOAuthRefresh(state, "alpha") != "tok-a" || loadOAuthRefresh(state, "beta") != "tok-b" {
+		t.Fatalf("entries lost: alpha=%q beta=%q",
+			loadOAuthRefresh(state, "alpha"), loadOAuthRefresh(state, "beta"))
 	}
 }

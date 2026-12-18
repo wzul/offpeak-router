@@ -593,9 +593,23 @@ pricing page and keep it current. An empty list means "never peaks".
 | `ROUTER_DB` | `spend.json` | allowance ledger |
 | `ROUTER_SHADOW` | `0` | `1` = decide only, never call upstream |
 | `ROUTER_MODEL_REFRESH` | `6h` | how often each provider's `/v1/models` is read to follow a newer snapshot id; `off` disables it |
+| `ROUTER_OAUTH_STATE` | `/opt/offpeak-router/oauth-state.json` | where rotated OAuth refresh tokens are saved (mode 0600) |
 | `ROUTER_AUTH_TOKEN` | - | when set, every endpoint except `/health` requires a bearer token in the Authorization header |
 | `ROUTER_<NAME>_BASE` / `_MODEL` | — | retarget one provider without a config file |
 | `ROUTER_UA` | the client identity below | override the User-Agent sent upstream, e.g. after a client version bump |
+
+### OAuth providers
+
+A provider whose credential is a one-hour access token (Nous) mints it from a
+refresh token in `<PROVIDER>_REFRESH_TOKEN` (for Nous, `NOUS_REFRESH_TOKEN`). The
+portal **rotates that refresh token on every mint**, so the new value is written
+atomically to `ROUTER_OAUTH_STATE` (mode 0600) and read first on the next mint;
+the environment variable is only the seed for a fresh start. If the saved token
+is rejected, the seed is tried once and its rotation replaces the entry.
+
+Keep the path one fixed absolute file: a preflight run that minted from a
+different copy would rotate the live token and orphan the service when its temp
+directory is removed.
 
 ## Endpoints
 
