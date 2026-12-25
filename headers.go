@@ -10,29 +10,115 @@ package main
 //
 // The values below were measured, not guessed: a throwaway OpenAI-compatible
 // endpoint was stood up and the installed CLI (opencode v2.1.2) was pointed at it
-// through an injected config, and its request headers were recorded. When that
-// client moves, re-measure and bump OpenCodeUserAgent — or set ROUTER_UA.
+// through an injected config, and its request headers were recorded. The version
+// in the User-Agent is refreshed from the npm registry (@opencode/cli), so the
+// router keeps presenting the current CLI release without a rebuild; the
+// measured value stays the fallback when the registry cannot be reached. ROUTER_UA
+// still overrides everything.
 
 import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"math/big"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
-// OpenCodeUserAgent is the User-Agent the opencode CLI sends. It replaces a
-// product name that identified this router to every upstream.
+// OpenCodeUserAgent is the User-Agent the opencode CLI sent when this was
+// measured (v2.1.2); it is also the fallback when the registry lookup fails.
 const OpenCodeUserAgent = "opencode/latest/2.1.2/cli"
 
-// DefaultUserAgent is what providers get when they do not name their own. The old
-// value also existed because Cloudflare returns 403 to Go's default UA; that still
-// holds for any identifiable UA.
-var DefaultUserAgent = OpenCodeUserAgent
+// openCodeRegistryURL names the latest @opencode/cli release. The CLI ships far
+// more often than this router, and a User-Agent stuck on an old version dates
+// the client, so the version is re-read every openCodeRefreshEvery.
+const (
+	openCodeRegistryURL  = "https://registry.npmjs.org/@opencode/cli/latest"
+	openCodeRefreshEvery = 6 * time.Hour
+)
+
+// openCodeCLIVersion holds the version last learned from the registry ("" until
+// the first successful lookup, which leaves the measured constant in charge).
+var openCodeCLIVersion atomic.Value
+
+// openCodeVersionRE keeps a registry answer to a boring semver before it goes
+// into a header.
+var openCodeVersionRE = regexp.MustCompile(`^\d+\.\d+\.\d+([-.+0-9A-Za-z]*)$`)
+
+// openCodeUserAgent is the default User-Agent: the measured CLI string with the
+// version swapped for the newest one the registry advertised.
+func openCodeUserAgent() string {
+	v, _ := openCodeCLIVersion.Load().(string)
+	if v == "" {
+		return OpenCodeUserAgent
+	}
+	return "opencode/latest/" + v + "/cli"
+}
+
+// fetchOpenCodeVersion reads @opencode/cli's latest version from the npm registry.
+func fetchOpenCodeVersion() (string, error) {
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, openCodeRegistryURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "offpeak-router/"+Version)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var doc struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&doc); err != nil {
+		return "", err
+	}
+	if !openCodeVersionRE.MatchString(doc.Version) {
+		return "", fmt.Errorf("unexpected version %q", doc.Version)
+	}
+	return doc.Version, nil
+}
+
+// refreshOpenCodeVersion updates the User-Agent version, best-effort: a registry
+// outage keeps the previous (or measured) version.
+func refreshOpenCodeVersion() {
+	v, err := fetchOpenCodeVersion()
+	if err != nil {
+		log.Printf("ua: opencode version lookup failed: %v — keeping %s", err, openCodeUserAgent())
+		return
+	}
+	prev, _ := openCodeCLIVersion.Load().(string)
+	if prev != v {
+		openCodeCLIVersion.Store(v)
+		log.Printf("ua: opencode CLI version -> %s (User-Agent %s)", v, openCodeUserAgent())
+	}
+}
+
+// startOpenCodeVersionRefresh keeps the User-Agent current for the process
+// lifetime.
+func startOpenCodeVersionRefresh() {
+	go func() {
+		refreshOpenCodeVersion()
+		t := time.NewTicker(openCodeRefreshEvery)
+		defer t.Stop()
+		for range t.C {
+			refreshOpenCodeVersion()
+		}
+	}()
+}
 
 // opencodeClientHeader is the companion header the CLI sends with the session id.
 const opencodeClientHeader = "cli"
@@ -125,7 +211,7 @@ func applyUpstreamHeaders(req *http.Request, p *Provider, r *http.Request, body 
 		ua = strings.TrimSpace(os.Getenv("ROUTER_UA"))
 	}
 	if ua == "" {
-		ua = DefaultUserAgent
+		ua = openCodeUserAgent()
 	}
 	req.Header.Set("User-Agent", ua)
 

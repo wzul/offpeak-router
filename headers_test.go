@@ -230,3 +230,26 @@ func TestIdentityOnEveryDialect(t *testing.T) {
 		}
 	}
 }
+
+// The User-Agent version follows the registry so the router keeps presenting
+// the current opencode CLI release; the measured constant stays the fallback
+// until the first lookup succeeds (and after any registry failure).
+func TestOpenCodeUserAgentFollowsRegistryVersion(t *testing.T) {
+	openCodeCLIVersion.Store("")
+	t.Cleanup(func() { openCodeCLIVersion.Store("") })
+	if got := openCodeUserAgent(); got != OpenCodeUserAgent {
+		t.Fatalf("fallback User-Agent = %q, want %q", got, OpenCodeUserAgent)
+	}
+	openCodeCLIVersion.Store("2.6.7")
+	if got := openCodeUserAgent(); got != "opencode/latest/2.6.7/cli" {
+		t.Fatalf("User-Agent = %q, want the registry version", got)
+	}
+	for _, bad := range []string{"", "2.6", "2.6.7\r\nX-Evil: 1", "latest"} {
+		if openCodeVersionRE.MatchString(bad) {
+			t.Errorf("version %q passed validation", bad)
+		}
+	}
+	if !openCodeVersionRE.MatchString("2.6.7") {
+		t.Error("2.6.7 rejected by version validation")
+	}
+}

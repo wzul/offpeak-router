@@ -827,7 +827,7 @@ func handleCountTokens(w http.ResponseWriter, r *http.Request) {
 		reqUp.Header.Set("Authorization", "Bearer "+key)
 		ua := p.UA
 		if ua == "" {
-			ua = DefaultUserAgent
+			ua = openCodeUserAgent()
 		}
 		reqUp.Header.Set("User-Agent", ua)
 		resp, err := httpc.Do(reqUp)

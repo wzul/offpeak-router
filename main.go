@@ -1042,6 +1042,7 @@ func newMux() *http.ServeMux {
 func main() {
 	shadow = os.Getenv("ROUTER_SHADOW") == "1"
 	provs = defaultProviders()
+	startOpenCodeVersionRefresh()
 
 	if path := os.Getenv("ROUTER_CONFIG"); path != "" {
 		c, err := loadConfig(path)
