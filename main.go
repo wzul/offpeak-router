@@ -129,6 +129,7 @@ var minimaxFlashRates = Rates{In: 0.15, Cache: 0.015, Out: 0.60, PeakMult: 1.0}
 var glmFlashRates = Rates{In: 0.15, Cache: 0.03, Out: 0.50, PeakMult: 1.0}
 var beamRates = Rates{In: 0.125, Cache: 0.015, Out: 0.40, PeakMult: 1.0}
 var nemotronRates = Rates{In: 0.19, Cache: 0.025, Out: 0.63, PeakMult: 1.0}
+var ergoRates = Rates{In: 1.10, Cache: 0.033, Out: 3.30, PeakMult: 1.0}
 
 // defaultProviders is the built-in table, used when no config file is given.
 // Every provider here serves deepseek-v4.1-flash under its own id; Ollama
@@ -174,6 +175,7 @@ func defaultProviders() map[string]*Provider {
 				"glm-5.3-flash":      {ID: "glm-5.3-flash", Rates: &glmFlashRates},
 				"beam":               {ID: "beam", Rates: &beamRates},
 				"nemotron-3.5-super": {ID: "nemotron-3.5-super", Rates: &nemotronRates},
+				"ergo":               {ID: "ergo", Rates: &ergoRates},
 			},
 			KeyEnv: "OLLAMA_API_KEY",
 			Web:    true,
@@ -199,6 +201,7 @@ func defaultProviders() map[string]*Provider {
 				"glm-5.3-flash":      {ID: "glm-5.3-flash", Rates: &glmFlashRates},
 				"beam":               {ID: "beam", Rates: &beamRates},
 				"nemotron-3.5-super": {ID: "nemotron-3.5-super", Rates: &nemotronRates},
+				"ergo":               {ID: "ergo", Rates: &ergoRates},
 			},
 			KeyEnv: "OLLAMA_LENJAN_API_KEY",
 			First:  true,

@@ -31,6 +31,9 @@ var modelCapabilities = map[string][]string{
 	"glm-5.3-flash":      {"completion", "vision", "thinking", "tools"},
 	"beam":               {"completion", "thinking", "tools"},
 	"nemotron-3.5-super": {"completion", "vision", "thinking", "tools"},
+	// ergo called the tool and emitted reasoning on both accounts but reports the
+	// image omitted (answered "Unknown"), so it is text-only like beam.
+	"ergo": {"completion", "thinking", "tools"},
 }
 
 // capabilityProviders records which upstream each capability was verified on.
@@ -74,6 +77,10 @@ var capabilityProviders = map[string]map[string][]string{
 	},
 	"nemotron-3.5-super": {
 		"vision":   {"ollama", "ollama-lenjan"},
+		"thinking": {"ollama", "ollama-lenjan"},
+		"tools":    {"ollama", "ollama-lenjan"},
+	},
+	"ergo": {
 		"thinking": {"ollama", "ollama-lenjan"},
 		"tools":    {"ollama", "ollama-lenjan"},
 	},
