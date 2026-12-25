@@ -122,6 +122,14 @@ var clefRates = Rates{In: 0.24, Cache: 0.24, Out: 0.24, PeakMult: 1.0}
 // 13× under the real input rate — so the card is not optional.
 var kimiRates = Rates{In: 2.00, Cache: 0.20, Out: 10.00, PeakMult: 1.0}
 
+// Ollama's published prices for the other cloud models carried here. Like kimi
+// each has a single rate card (no off-peak row), so PeakMult stays 1.0; the
+// provider block is deepseek's off-peak card and would misbill them.
+var minimaxFlashRates = Rates{In: 0.15, Cache: 0.015, Out: 0.60, PeakMult: 1.0}
+var glmFlashRates = Rates{In: 0.15, Cache: 0.03, Out: 0.50, PeakMult: 1.0}
+var beamRates = Rates{In: 0.125, Cache: 0.015, Out: 0.40, PeakMult: 1.0}
+var nemotronRates = Rates{In: 0.19, Cache: 0.025, Out: 0.63, PeakMult: 1.0}
+
 // defaultProviders is the built-in table, used when no config file is given.
 // Every provider here serves deepseek-v4.1-flash under its own id; Ollama
 // additionally serves clef, which no other provider has, and kimi-k3.1-pro,
@@ -132,6 +140,11 @@ func defaultProviders() map[string]*Provider {
 			Base: "https://opencode.ai/inference/go/openai/v1",
 			Models: map[string]ModelRoute{
 				"deepseek-v4.1-flash": {ID: "deepseek-v4.1-flash"},
+				// go carries these two flash models under the same id; beam and
+				// nemotron-3.5-super are ollama-only (go's beam-contributor is a
+				// different product that requires a training opt-in).
+				"minimax-m3.1-flash": {ID: "minimax-m3.1-flash"},
+				"glm-5.3-flash":      {ID: "glm-5.3-flash"},
 			},
 			KeyEnv:        "OPENCODE_API_KEY",
 			SessionHeader: true,
@@ -155,6 +168,12 @@ func defaultProviders() map[string]*Provider {
 				// on the ollama accounts only: opencode's go plan does not carry it. Its own
 				// rate card travels with the entry so the ledger bills it at its real price.
 				"kimi-k3.1-pro": {ID: "kimi-k3.1-pro", Rates: &kimiRates},
+				// Flash/small models priced apart from deepseek on ollama.com; each
+				// carries its published rate card.
+				"minimax-m3.1-flash": {ID: "minimax-m3.1-flash", Rates: &minimaxFlashRates},
+				"glm-5.3-flash":      {ID: "glm-5.3-flash", Rates: &glmFlashRates},
+				"beam":               {ID: "beam", Rates: &beamRates},
+				"nemotron-3.5-super": {ID: "nemotron-3.5-super", Rates: &nemotronRates},
 			},
 			KeyEnv: "OLLAMA_API_KEY",
 			Web:    true,
@@ -175,7 +194,11 @@ func defaultProviders() map[string]*Provider {
 				// The spare carries kimi too, and First puts it in front: every request the
 				// account can serve is tried here before the pin falls to the peak and price
 				// order below. Skipping it for one model would silently break that rule.
-				"kimi-k3.1-pro": {ID: "kimi-k3.1-pro", Rates: &kimiRates},
+				"kimi-k3.1-pro":      {ID: "kimi-k3.1-pro", Rates: &kimiRates},
+				"minimax-m3.1-flash": {ID: "minimax-m3.1-flash", Rates: &minimaxFlashRates},
+				"glm-5.3-flash":      {ID: "glm-5.3-flash", Rates: &glmFlashRates},
+				"beam":               {ID: "beam", Rates: &beamRates},
+				"nemotron-3.5-super": {ID: "nemotron-3.5-super", Rates: &nemotronRates},
 			},
 			KeyEnv: "OLLAMA_LENJAN_API_KEY",
 			First:  true,
