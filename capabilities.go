@@ -23,6 +23,14 @@ var modelCapabilities = map[string][]string{
 	// kimi-k3.1-pro answered "Red" for a red PNG, called a tool with
 	// {"city":"Kuala Lumpur"}, and emitted reasoning on ollama; nothing else serves it.
 	"kimi-k3.1-pro": {"completion", "vision", "thinking", "tools"},
+	// The four add-ons below were probed on every upstream that serves them:
+	// all answered "Red" for a red PNG, called get_weather({"city":"Kuala Lumpur"})
+	// and emitted reasoning, except beam, which reports the image omitted and is
+	// therefore text-only.
+	"minimax-m3.1-flash": {"completion", "vision", "thinking", "tools"},
+	"glm-5.3-flash":      {"completion", "vision", "thinking", "tools"},
+	"beam":               {"completion", "thinking", "tools"},
+	"nemotron-3.5-super": {"completion", "vision", "thinking", "tools"},
 }
 
 // capabilityProviders records which upstream each capability was verified on.
@@ -45,6 +53,26 @@ var capabilityProviders = map[string]map[string][]string{
 	// Measured on both ollama accounts, so both are named: lenjan is tried first, and a
 	// capability published for one account only would under-report what the pinned path can do.
 	"kimi-k3.1-pro": {
+		"vision":   {"ollama", "ollama-lenjan"},
+		"thinking": {"ollama", "ollama-lenjan"},
+		"tools":    {"ollama", "ollama-lenjan"},
+	},
+	"minimax-m3.1-flash": {
+		"vision":   {"go", "ollama", "ollama-lenjan"},
+		"thinking": {"go", "ollama", "ollama-lenjan"},
+		"tools":    {"go", "ollama", "ollama-lenjan"},
+	},
+	"glm-5.3-flash": {
+		"vision":   {"go", "ollama", "ollama-lenjan"},
+		"thinking": {"go", "ollama", "ollama-lenjan"},
+		"tools":    {"go", "ollama", "ollama-lenjan"},
+	},
+	// beam omits images on both accounts, so vision is not claimed.
+	"beam": {
+		"thinking": {"ollama", "ollama-lenjan"},
+		"tools":    {"ollama", "ollama-lenjan"},
+	},
+	"nemotron-3.5-super": {
 		"vision":   {"ollama", "ollama-lenjan"},
 		"thinking": {"ollama", "ollama-lenjan"},
 		"tools":    {"ollama", "ollama-lenjan"},
